@@ -2,17 +2,6 @@
   (:require [clojure.string :as str]
             [clojure.core.match :refer [match]]))
 
-;; # Adventure
-;;
-;; A starting point for the adventure project.  This runs as-is: you can walk
-;; between the two rooms and quit.  Everything else is up to you.
-;; See adventure.md for the requirements.
-
-;; # The world
-
-
-
-
 
 (def init-rooms
   {:Laundry {:desc "The place you wash your lab coat"
@@ -22,7 +11,7 @@
    :Siebel {:desc "Siebel center for Computer Science"
               :title "at Siebel"
               :dir {:south :Dorm}
-              :contents #{}}
+              :contents #{}} 
     :Quad {:desc "Main Quad located in the center of the campus, connect to almost every place"
            :title "on Quad"
            :dir {:west :Dorm, :east :Foellinger, :north :Union, :south :Noyes}
@@ -49,8 +38,13 @@
            :contents #{}}})
 
 (def init-items
-  {:raw-egg {:desc "This is a raw egg.  You probably want to cook it before eating it."
-             :name "a raw egg"}})
+  {:laptop {:desc "Your laptop. The MP is open. It is not finished."
+            :name "a laptop"}
+    :iclicker {:desc "Your iclicker. You can use it to answer questions in class."
+                :name "an iclicker"}
+    :lab-coat {:desc "Your lab coat. You can wear it to the lab."
+                :name "a lab coat"}
+   })
 
 (def init-adventurer
   {:location :Dorm
@@ -78,7 +72,21 @@
 ;; Unlike the interaction MP, these actions print their output directly and
 ;; return only the new state.
 
-(defn status
+(defn inventory
+  "Print the adventurer's inventory."
+  [state]
+  (let [inv (get-in state [:adventurer :inventory])
+        items (get state :items)]
+    (if (empty? inv)
+      (println "You are carrying nothing.")
+      (do
+        (println "You are carrying:")
+        (doseq [item inv]
+          (println "  " (:name (get items item)))))))
+  state)
+
+
+(defn stautus
   "Say where the adventurer is.  Give the long description on the first visit."
   [state]
   (let [location (get-in state [:adventurer :location])
@@ -88,6 +96,18 @@
       (print (str " " (:desc room))))
     (println)
     (update-in state [:adventurer :seen] conj location)))
+
+(defn look
+  "Look around the current room."
+  [state]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (println (:desc room))
+    (when-not (empty? (:contents room))
+      (println "You see:")
+      (doseq [item (:contents room)]
+        (println "  " (:name (get-in state [:items item]))))))
+  state)
 
 (defn go
   "Move in direction dir, if there is an exit that way."
@@ -121,8 +141,10 @@
     [:west]       (go state :west)
     [:w]       (go state :west)
     [:go :west]   (go state :west)
-    ;; TODO: n/s/e/w, east, west, look, examine, inventory, take, drop, ...
     [:quit]        (quit state)
+    [:look]        (look state)
+    [:i]           (inventory state)
+    [:inventory]   (inventory state)
     :else          (do (println "I don't understand.") state)))
 
 ;; # Main loop
@@ -141,3 +163,5 @@
         (let [new-state (respond state (canonicalize line))]
           (when-not (:done new-state)
             (recur (update-in new-state [:adventurer :tick] inc))))))))
+
+(-main)
