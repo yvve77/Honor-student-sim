@@ -1,50 +1,52 @@
 (ns adventure.core
+  (:refer-clojure :exclude [take drop])
   (:require [clojure.string :as str]
             [clojure.core.match :refer [match]]))
 
 
 (def init-rooms
   {:Laundry {:desc "The place you wash your lab coat"
-           :title "at laundry"
-           :dir {:east :Dorm}
-           :contents #{}}
+             :title "at laundry"
+             :dir {:east :Dorm}
+             :contents #{}}
    :Siebel {:desc "Siebel center for Computer Science"
-              :title "at Siebel"
-              :dir {:south :Dorm}
-              :contents #{}} 
-    :Quad {:desc "Main Quad located in the center of the campus, connect to almost every place"
-           :title "on Quad"
-           :dir {:west :Dorm, :east :Foellinger, :north :Union, :south :Noyes}
-           :contents #{}}
-    :Union {:desc "A place to take a rest or... buy coffee!!"
+            :title "at Siebel"
+            :dir {:south :Dorm}
+            :contents #{}}
+   :Quad {:desc "Main Quad located in the center of the campus, connect to almost every place"
+          :title "on Quad"
+          :dir {:west :Dorm, :east :Foellinger, :north :Union, :south :Noyes}
+          :contents #{}}
+   :Union {:desc "A place to take a rest or... buy coffee!!"
            :title "in ILLINI Union"
            :dir {:south :Quad}
            :contents #{}}
-    :Dorm {:desc "Your bed is calling you. Loudly."
-       :title "in your dorm"
-       :dir {:north :Siebel, :west :Laundry, :east :Quad}
-       :contents #{:laptop :iclicker :lab-coat}}
-    :Foellinger {:desc "A huge auditorium that contains huge lectures"
-           :title "at Foellinger"
-           :dir {:west :Quad}
-           :contents #{}}
-    :Noyes {:desc "Your chem course took place here"
+   :Dorm {:desc "Your bed is calling you. Loudly."
+          :title "in your dorm"
+          :dir {:north :Siebel, :west :Laundry, :east :Quad}
+          :contents #{:laptop :iclicker :lab-coat}}
+   :Foellinger {:desc "A huge auditorium that contains huge lectures"
+                :title "at Foellinger"
+                :dir {:west :Quad}
+                :contents #{}}
+   :Noyes {:desc "Your chem course took place here"
            :title "at Noyes"
            :dir {:north :Quad, :south :Grainger}
            :contents #{}}
-    :Grainger {:desc "Grainger library which every Grainger students love this place, you can charge your laptop"
-           :title "at Grainger"
-           :dir {:north :Noyes}
-           :contents #{}}})
+   :Grainger {:desc "Grainger library which every Grainger students love this place, you can charge your laptop"
+              :title "at Grainger"
+              :dir {:north :Noyes}
+              :contents #{}}})
 
 (def init-items
   {:laptop {:desc "Your laptop. The MP is open. It is not finished."
             :name "a laptop"}
-    :iclicker {:desc "Your iclicker. You can use it to answer questions in class."
-                :name "an iclicker"}
-    :lab-coat {:desc "Your lab coat. You can wear it to the lab."
-                :name "a lab coat"}
-   })
+   :iclicker {:desc "Your iclicker. You can use it to answer questions in class."
+              :name "an iclicker"}
+   :lab-coat {:desc "Your lab coat. You can wear it to the lab."
+              :name "a lab coat"}
+   :dirty-coat {:desc "Your lab coat, now covered in mystery stains."
+                :name "a dirty lab coat"}})
 
 (def init-adventurer
   {:location :Dorm
@@ -86,7 +88,7 @@
   state)
 
 
-(defn stautus
+(defn status
   "Say where the adventurer is.  Give the long description on the first visit."
   [state]
   (let [location (get-in state [:adventurer :location])
@@ -123,6 +125,128 @@
   (println "Goodbye!")
   (assoc state :done true))
 
+(defn take-item
+  "Take an item from the current room."
+  [state item]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (cond
+      (not (contains? (:contents room) item))
+      (do (println "There is no" (name item) "here.")
+          state)
+
+      (>= (count (get-in state [:adventurer :inventory])) 2)
+      (do (println "You can't carry any more items.")
+          state)
+
+      :else
+      (do (println (str "You take " (:name (get-in state [:items item])) "."))
+          (-> state
+              (update-in [:adventurer :inventory] conj item)
+              (update-in [:rooms location :contents] disj item))))))
+
+
+(defn drop-item
+  "Drop an item in the current room."
+  [state item]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (if (contains? (get-in state [:adventurer :inventory]) item)
+      (do
+        (println "You drop the" (:name (get-in state [:items item])) ".")
+        (-> state
+            (update-in [:adventurer :inventory] disj item)
+            (update-in [:rooms location :contents] conj item)))
+      (do
+        (println "You don't have" ((name item) (get-in state [:items item])))
+        state))))
+
+(defn examine
+  "Examine an item in the current room or in the adventurer's inventory."
+  [state item]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (if (or (contains? (:contents room) item)
+            (contains? (get-in state [:adventurer :inventory]) item))
+      (do
+        (println (:desc (get-in state [:items item])))
+        state)
+      (do
+        (println "You don't see" ((name item) (get-in state [:items item])))
+        state))))
+
+
+
+(defn attend
+  "Attend a class. If the adventurer has a lab coat, they can attend the class."
+  [state]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (if (= location :Noyes)
+      (if (contains? (get-in state [:adventurer :inventory]) :lab-coat)
+        (do
+          (println "You attend the class and learn something new!")
+          (-> state
+              (update-in [:adventurer :inventory] disj :lab-coat)
+              (update-in [:adventurer :inventory] conj :dirty-coat)
+              (assoc-in [:adventurer :done-chem] true)))
+        (do
+          (println "You need a lab coat to attend this class.")
+          state))
+      (if (= location :Foellinger)
+        (if (contains? (get-in state [:adventurer :inventory]) :iclicker)
+          (do
+            (println "You attend the lecture and learn something new!")
+            (assoc-in state [:adventurer :done-cs] true))
+          (do
+            (println "You need an iclicker to attend this lecture.")
+            state))
+        (do
+          (println "There is no lecture to attend here.")
+          state)))))
+
+
+(defn wash
+  "Wash the lab coat in the laundry room."
+  [state]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (if (= location :Laundry)
+      (if (contains? (get-in state [:adventurer :inventory]) :dirty-coat)
+        (do
+          (println "You wash your lab coat. It is now clean.")
+          (-> state
+              (update-in [:adventurer :inventory] disj :dirty-coat)
+              (update-in [:adventurer :inventory] conj :lab-coat)))
+        (do
+          (println "You don't have a dirty lab coat to wash.")
+          state))
+      (do
+        (println "You need to be in the laundry room to wash your lab coat.")
+        state))))
+
+
+(defn submit
+  "Submit the assignment in the Siebel CS."
+  [state]
+  (let [location (get-in state [:adventurer :location])
+        room (get-in state [:rooms location])]
+    (if (= location :Siebel)
+      (if (contains? (get-in state [:adventurer :inventory]) :laptop)
+        (if (and (get-in state [:adventurer :done-chem])
+                 (get-in state [:adventurer :done-cs]))
+          (do
+            (println "MP submitted. You survived finals week!")
+            (assoc state :done true))
+          (do
+            (println "You submitted, but you skipped class today. Your GPA disagrees.")
+            state))
+        (do
+          (println "You need a laptop to submit your MP.")
+          state))
+      (do
+        (println "You need to be at Siebel to submit your MP.")
+        state))))
 ;; # Dispatch
 
 (defn respond
@@ -145,6 +269,15 @@
     [:look]        (look state)
     [:i]           (inventory state)
     [:inventory]   (inventory state)
+    [:take item]      (take-item state item)
+    [:drop item]      (drop-item state item)
+    [:examine item]   (examine state item)
+    [:take :lab :coat]   (take-item state :lab-coat)
+    [:drop :lab :coat]   (drop-item state :lab-coat)
+    [:examine :lab :coat]   (examine state :lab-coat)
+    [:attend]         (attend state)
+    [:wash :coat]     (wash state)
+    [:submit :mp]     (submit state)
     :else          (do (println "I don't understand.") state)))
 
 ;; # Main loop
@@ -163,5 +296,3 @@
         (let [new-state (respond state (canonicalize line))]
           (when-not (:done new-state)
             (recur (update-in new-state [:adventurer :tick] inc))))))))
-
-(-main)
