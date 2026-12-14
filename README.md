@@ -4,108 +4,123 @@ A text adventure about surviving the last Friday of the semester at UIUC.
 The more tired you get, the less the game understands you.
 
 ## How to run
+
+```bash
 clojure -M:run
+```
 
 ## Goal
-It is Friday morning. Before 5 PM you need to:
-1. Attend CHEM lab at Noyes at 10 AM (bring a clean lab coat)
-2. Attend CS lecture at Foellinger at 1 PM (bring your iClicker)
-3. Submit your MP at Siebel by 5 PM (bring your laptop)
 
-Win: type `submit mp` at Siebel with your laptop before 5 PM.
-Lose: your energy hits 0 and you fall asleep, or you miss the deadline.
+Before the day ends, you need to:
+
+1. Attend CHEM lab at Noyes. Bring a clean lab coat.
+2. Attend CS lecture at Foellinger. Bring your iClicker.
+3. Submit your MP at Siebel. Bring your laptop.
+
+You win by typing `submit mp` at Siebel with your laptop after attending both classes.
+
+You lose if your energy reaches 0 and you collapse from exhaustion.
 
 ## Rules
-- Your backpack holds only 2 items, so you will need to go back to your dorm to swap.
-- Every move takes time and costs energy.
-- The lab coat gets dirty after lab. Wash it at the laundry room before you can use it again.
+
+- Your backpack holds only 2 items, so you will need to return to your dorm to swap items.
+- Every successful move costs 1 energy.
+- The lab coat becomes dirty after CHEM lab. You can wash it in the laundry room.
+- If you try to submit before attending both classes, your GPA disagrees.
 
 ## Energy and the parser
+
 Your energy decides how well the game understands your commands.
 
 | Energy | State | What happens |
 | --- | --- | --- |
 | 7 to 10 | Awake | Everything works normally |
-| 4 to 6 | Sleepy | Sometimes a word gets misheard |
-| 1 to 3 | Delirious | Commands often go wrong, directions can flip |
-| 0 | Asleep | Every command becomes `sleep`. Game over |
+| 4 to 6 | Sleepy | A command has a 25% chance to be misheard |
+| 1 to 3 | Delirious | A command has a 50% chance to be misheard, and directions can flip |
+| 0 | Asleep | You collapse and the game ends |
+
+When a command is misheard, the game prints:
+
+```text
+Your tired brain hears: ...
+```
 
 Ways to get energy back:
-- `drink coffee` (buy it at the Union): +3 energy, but your hands shake and you may drop things
-- `nap` (at your dorm): back to full energy, but it takes a lot of time
+
+- `buy coffee` at the Illini Union, then `drink coffee`: +3 energy. The empty cup still takes up inventory space.
+- `nap` in your dorm: energy returns to 10, but time passes.
 
 ## Map
-              Siebel
-                |
+
+
+```text
+                   Union
+                     |
+              Siebel |
+                |    |
   Laundry -- Dorm -- Main Quad -- Foellinger
-                       |   \
-                     Noyes   Union
+                       |
+                     Noyes
                        |
                     Grainger
+```
 
 | Room | What you can do |
 | --- | --- |
-| Dorm | Start here. All your items are here. `nap` |
+| Dorm | Start here. Your items are here. `nap` |
 | Laundry Room | `wash coat` |
 | Main Quad | Central hub |
-| Noyes Lab | CHEM lab at 10 AM |
-| Foellinger | CS lecture at 1 PM |
+| Noyes Lab | Attend CHEM lab |
+| Foellinger | Attend CS lecture |
 | Siebel | `submit mp` |
-| Illini Union | Buy coffee |
-| Grainger Library | `charge laptop` |
+| Illini Union | `buy coffee` |
+| Grainger Library | A quiet place to hide from finals week |
 
 ## Items
+
 - laptop: needed to submit your MP
 - iclicker: needed for CS lecture
-- lab coat: needed for CHEM lab. Clean becomes dirty after use
-- coffee: restores energy. Full cup becomes empty cup after drinking
+- lab coat: needed for CHEM lab. It becomes a dirty coat after use
+- coffee: restores 3 energy when you drink it
+- empty cup: what remains after drinking coffee. It still takes up space
 
 ## Commands
-n, s, e, w, go <direction>, look, examine <item>, i, inventory,
-take <item>, drop <item>, attend, wash coat, charge laptop,
-drink coffee, nap, submit mp, quit
 
-
-# adventure
-
-Starter project for the text adventure. See `adventure.md` for the requirements.
-
-The code in `src/adventure/core.clj` already runs: you can walk between two rooms
-and quit. Replace the world with your own and add the verbs you need.
-
-## Running it
-
-```
-clojure -M:run
-```
-
-This calls `-main` in `adventure.core`. This is the command used for your demo,
-so make sure it works.
-
-## Running the tests
-
-```
-clojure -M:test
+```text
+n, s, e, w
+go <direction>
+look
+examine <item>
+i, inventory
+take <item>
+drop <item>
+attend
+wash coat
+buy coffee
+drink coffee
+nap
+submit mp
+quit
 ```
 
-## Working at a REPL
+## Walkthrough
 
-In VS Code with Calva, jack in (`Ctrl+Alt+C Ctrl+Alt+J`, project type
-**deps.edn**, no aliases) and evaluate forms with `Alt+Enter`.
-
-From a terminal:
-
-```clojure
-$ clojure -M -r
-user=> (require 'adventure.core :reload)
-user=> (in-ns 'adventure.core)
-adventure.core=> (go init-state :south)
+```text
+take lab coat
+take iclicker
+east
+south
+attend
+north
+east
+attend
+west
+west
+nap
+drop iclicker
+take laptop
+north
+submit mp
 ```
 
-## Layout
-
-```
-deps.edn                         dependencies; :run and :test aliases
-src/adventure/core.clj           your game
-test/adventure/core_test.clj     tests
-```
+If a command is misheard because your energy is low, try it again or return to your dorm and `nap`.

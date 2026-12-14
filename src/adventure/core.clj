@@ -46,12 +46,17 @@
    :lab-coat {:desc "Your lab coat. You can wear it to the lab."
               :name "a lab coat"}
    :dirty-coat {:desc "Your lab coat, now covered in mystery stains."
-                :name "a dirty lab coat"}})
+                :name "a dirty lab coat"}
+   :coffee {:desc "A hot coffee from the Union. It smells like survival."
+            :name "a coffee"}
+   :empty-cup {:desc "An empty coffee cup. It is still taking up space."
+               :name "an empty cup"}})
 
 (def init-adventurer
   {:location :Dorm
    :inventory #{}
    :tick 0
+   :energy 10
    :seen #{}})
 
 (def init-state
@@ -89,7 +94,6 @@
 
 
 (defn status
-  "Say where the adventurer is.  Give the long description on the first visit."
   [state]
   (let [location (get-in state [:adventurer :location])
         room (get-in state [:rooms location])]
@@ -97,6 +101,7 @@
     (when-not (contains? (get-in state [:adventurer :seen]) location)
       (print (str " " (:desc room))))
     (println)
+    (println "Energy:" (get-in state [:adventurer :energy]) "/ 10")
     (update-in state [:adventurer :seen] conj location)))
 
 (defn look
@@ -112,14 +117,15 @@
   state)
 
 (defn go
-  "Move in direction dir, if there is an exit that way."
   [state dir]
   (let [location (get-in state [:adventurer :location])
         dest (get-in state [:rooms location :dir dir])]
     (if (nil? dest)
       (do (println "You can't go that way.")
           state)
-      (assoc-in state [:adventurer :location] dest))))
+      (-> state
+          (assoc-in [:adventurer :location] dest)
+          (update-in [:adventurer :energy] dec)))))
 
 (defn quit [state]
   (println "Goodbye!")
@@ -158,7 +164,7 @@
             (update-in [:adventurer :inventory] disj item)
             (update-in [:rooms location :contents] conj item)))
       (do
-        (println "You don't have" ((name item) (get-in state [:items item])))
+        (println "You don't have" (name item) "in your inventory.")
         state))))
 
 (defn examine
@@ -172,7 +178,7 @@
         (println (:desc (get-in state [:items item])))
         state)
       (do
-        (println "You don't see" ((name item) (get-in state [:items item])))
+        (println "You don't see" (name item) "here.")
         state))))
 
 
@@ -225,6 +231,46 @@
         (println "You need to be in the laundry room to wash your lab coat.")
         state))))
 
+(defn buy-coffee
+  [state]
+  (let [location (get-in state [:adventurer :location])]
+    (cond
+      (not= location :Union)
+      (do (println "You can only buy coffee at the Union.")
+          state)
+
+      (>= (count (get-in state [:adventurer :inventory])) 2)
+      (do (println "Your hands are full. You cannot carry coffee too.")
+          state)
+
+      :else
+      (do (println "You buy a coffee. It smells like survival.")
+          (update-in state [:adventurer :inventory] conj :coffee)))))
+
+(defn drink-coffee
+  [state]
+  (if (contains? (get-in state [:adventurer :inventory]) :coffee)
+    (do
+      (println "You drink the coffee. Your hands shake a little, but your brain comes back online.")
+      (-> state
+          (update-in [:adventurer :inventory] disj :coffee)
+          (update-in [:adventurer :inventory] conj :empty-cup)
+          (update-in [:adventurer :energy] #(min 10 (+ % 3)))))
+    (do
+      (println "You don't have any coffee.")
+      state)))
+
+(defn nap
+  [state]
+  (if (= (get-in state [:adventurer :location]) :Dorm)
+    (do
+      (println "You nap in your dorm. Time disappears, but you feel human again.")
+      (-> state
+          (assoc-in [:adventurer :energy] 10)
+          (update-in [:adventurer :tick] + 5)))
+    (do
+      (println "You can only nap in your dorm.")
+      state)))
 
 (defn submit
   "Submit the assignment in the Siebel CS."
@@ -247,6 +293,32 @@
       (do
         (println "You need to be at Siebel to submit your MP.")
         state))))
+
+(defn garble
+  [state command]
+  (let [energy (get-in state [:adventurer :energy])
+        chance (cond
+                 (>= energy 7) 0
+                 (>= energy 4) 0.25
+                 :else 0.5)
+        opposites {:north :south
+                   :south :north
+                   :east :west
+                   :west :east}
+        vocab [:take :drop :look :nap :coffee :laptop :iclicker :coat]]
+    (if (or (empty? command)
+            (>= (rand) chance))
+      command
+      (let [direction-index (first (keep-indexed
+                                    (fn [i word]
+                                      (when (contains? opposites word) i))
+                                    command))]
+        (if (and (<= energy 3) direction-index)
+          (update command direction-index opposites)
+          (assoc command
+                 (rand-int (count command))
+                 (rand-nth vocab)))))))
+
 ;; # Dispatch
 
 (defn respond
@@ -275,15 +347,22 @@
     [:take :lab :coat]   (take-item state :lab-coat)
     [:drop :lab :coat]   (drop-item state :lab-coat)
     [:examine :lab :coat]   (examine state :lab-coat)
+    [:take :dirty :coat]   (take-item state :dirty-coat)
+    [:drop :dirty :coat]   (drop-item state :dirty-coat)
+    [:examine :dirty :coat]   (examine state :dirty-coat)
+    [:buy :coffee]    (buy-coffee state)
+    [:drink]         (drink-coffee state)
+    [:drink :coffee] (drink-coffee state)
+    [:drop :empty :cup]    (drop-item state :empty-cup)
+    [:examine :empty :cup] (examine state :empty-cup)
+    [:nap]            (nap state)
     [:attend]         (attend state)
     [:wash :coat]     (wash state)
     [:submit :mp]     (submit state)
     :else          (do (println "I don't understand.") state)))
 
 ;; # Main loop
-
 (defn -main
-  "Initialize the adventure.  Run with `clojure -M:run`."
   [& args]
   (loop [state init-state]
     (let [state (status state)
@@ -291,8 +370,17 @@
           _ (print "> ")
           _ (flush)
           line (read-line)]
-      (if (nil? line)                   ; end of input (Ctrl+D)
+      (if (nil? line)
         (quit state)
-        (let [new-state (respond state (canonicalize line))]
-          (when-not (:done new-state)
-            (recur (update-in new-state [:adventurer :tick] inc))))))))
+        (let [command (canonicalize line)
+               heard (garble state command)
+               _ (when (not= command heard)
+                   (println "Your tired brain hears:"
+                            (str/join " " (map name heard))))
+               new-state (respond state heard)]
+           (cond
+             (get new-state :done) new-state
+             (<= (get-in new-state [:adventurer :energy]) 0)
+             (do (println "You collapse from exhaustion. Game over.")
+                 (assoc new-state :done true))
+             :else (recur new-state)))))))
