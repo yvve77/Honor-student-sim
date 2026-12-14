@@ -1,19 +1,39 @@
 (ns adventure.core-test
-  (:require [clojure.test :refer [deftest testing is]]
-            [adventure.core :as a]))
-
-;; Add tests for your own actions here.  Actions that print can be tested
-;; with with-out-str, or by checking only the returned state.
+  (:require [clojure.test :refer [deftest is testing]]
+            [adventure.core :as core]))
 
 (deftest canonicalize-test
-  (is (= [:go :north] (a/canonicalize "Go North!")))
-  (is (= [:take :the :egg] (a/canonicalize "  take  the egg. "))))
+  (testing "commands become lowercase keywords"
+    (is (= [:go :north] (core/canonicalize "Go North!")))
+    (is (= [:take :lab :coat] (core/canonicalize "take lab coat")))))
 
-(deftest go-test
-  (testing "moving through an exit"
-    (is (= :grue-pen
-           (get-in (a/go a/init-state :south) [:adventurer :location]))))
-  (testing "no exit that way"
-    (is (= a/init-state
-           (binding [*out* (java.io.StringWriter.)]
-             (a/go a/init-state :east))))))
+(deftest movement-test
+  (testing "moving east from Dorm reaches Quad and costs energy"
+    (let [state (core/go core/init-state :east)]
+      (is (= :Quad (get-in state [:adventurer :location])))
+      (is (= 9 (get-in state [:adventurer :energy])))))
+
+  (testing "invalid movement does not cost energy"
+    (let [state (core/go core/init-state :south)]
+      (is (= :Dorm (get-in state [:adventurer :location])))
+      (is (= 10 (get-in state [:adventurer :energy]))))))
+
+(deftest coffee-and-nap-test
+  (testing "coffee restores energy and leaves an empty cup"
+    (let [state (-> core/init-state
+                    (assoc-in [:adventurer :location] :Union)
+                    (assoc-in [:adventurer :energy] 5)
+                    (core/buy-coffee)
+                    (core/drink-coffee))]
+      (is (= 8 (get-in state [:adventurer :energy])))
+      (is (contains? (get-in state [:adventurer :inventory]) :empty-cup))))
+
+  (testing "nap restores energy in Dorm"
+    (let [state (-> core/init-state
+                    (assoc-in [:adventurer :energy] 2)
+                    (core/nap))]
+      (is (= 10 (get-in state [:adventurer :energy]))))))
+
+(deftest garble-test
+  (testing "high energy commands are not garbled"
+    (is (= [:east] (core/garble core/init-state [:east])))))
